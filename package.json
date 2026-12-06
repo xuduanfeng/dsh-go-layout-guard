@@ -1,6 +1,6 @@
 {
   "name": "dsh-go-layout-guard",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "为特定 DSH 工作区布局定制的 turn-stopping 目录守卫（默认规则硬编码，可用 tools/layout-rules.json 覆盖），非通用。",
   "keywords": [
     "dsh",
