@@ -20,9 +20,10 @@
   - 引号感知的词法，且目标必须在回合结束时实际存在（写了又移走、删掉的不算）。
 - 根目录白名单（默认）：`AGENTS.md` `.gitignore` `.dsh` `.ref` `.secrets` `DSH-Go` `archive` `corpus` `docs` `node_modules` `projects` `relay` `tmp` `tools` `topics` `.git`
 - `DSH-Go/` 顶层：允许 `*.md` 与图片（`.png` `.jpg` `.jpeg` `.webp` `.gif` `.svg` `.avif`），以及 `chatbox-2026-11-21/` 下的任意路径。
-- 覆盖文件：`<工作区>/tools/layout-rules.json`，字段 `rootWhitelist[]`（整表覆盖）、`rootWhitelistAdd[]`（与默认值合并）、`dshGoDirExceptions[]`、`dshGoFileExts[]`、`tmpTtlDays`、`bigFileMB`（后两项本钩子不读取）。文件不存在用默认值；解析失败只告警、不崩溃。
-- 去重：每会话最多提示一次。
-- 日志：`<会话工作区>/.dsh/logs/layout-guard.log`。`fired where=... path=... count=...` 是触发；`response outcome=still-misplaced|resolved|declined` 是上一轮的结算（按磁盘现状判断，不是重扫旧调用）。
+- 覆盖文件：`<工作区>/tools/layout-rules.json`，字段 `rootWhitelist[]`（整表覆盖）、`rootWhitelistAdd[]`（与默认值合并）、`factPaths[]`（事实落点，自动并入白名单，与交接提示插件同源）、`dshGoDirExceptions[]`、`dshGoFileExts[]`、`tmpTtlDays`、`bigFileMB`（后两项本钩子不读取）。文件不存在用默认值；解析失败只告警、不崩溃。
+- 去重：**每路径最多提示一次**（同一会话里提示过的路径不再重复打扰，新出现的违规路径仍提示）；同一回合只提示一次。
+- 建议落点：文案里的「可移到 X/」取自 **白名单 ∩ 工作区实际存在 ∩ 候选表**（`tmp` `projects` `corpus` `docs` `archive` `analysis` `research` `skills` `dev-docs`），不会推荐工作区没有的目录；`DSH-Go/` 只提「顶层 .md/.png 等文件」，子目录要登记 `dshGoDirExceptions`。
+- 日志：`<会话工作区>/.dsh/logs/layout-guard.log`。`fired where=... path=... count=...` 是触发；`response sid=... outcome=still-misplaced|resolved|declined` 是上一轮的结算（按磁盘现状判断，不是重扫旧调用）。
 - 开关：`LAYOUT_GUARD=0` 整插件停用；`LAYOUT_GUARD_DEBUG=1` 记 `skip` 原因。
 
 ## 隐私与边界
@@ -35,7 +36,7 @@
 dsh plugin --profile web add dsh-go-layout-guard
 ```
 
-或在 App 的插件安装输入框填 `dsh-go-layout-guard@0.1.2`。装完**重启引擎**。手机端只收注册表纯 JS 包，本地目录 / `.tgz` 会报 `OHOS_PLUGIN_UNSUPPORTED`。
+或在 App 的插件安装输入框填 `dsh-go-layout-guard@0.1.6`。装完**重启引擎**。手机端只收注册表纯 JS 包，本地目录 / `.tgz` 会报 `OHOS_PLUGIN_UNSUPPORTED`。
 
 ## 验证
 
@@ -49,8 +50,22 @@ dsh plugin --profile web add dsh-go-layout-guard
 ## 已知边界
 
 - 路径来自变量、`eval`、脚本内部拼装、`bash -c "…"` 嵌套命令时仍可能漏报（宁可漏报，不追求完备）；写成变量的 `curl -o "$OUT"` 同理。
-- 每会话只提醒一次；第一次触发在很早的回合时，后面更严重的错放不会再提醒。
+- 每路径只提醒一次；同一路径不再重复，但**新路径**会再次提醒。去重表只记路径字符串，不记内容。
 - 去重表在进程内；引擎重启后可能再提醒一次。
+
+## 0.1.6（2026-12-13）
+
+- 去重粒度由「每会话一次」改为「**每路径一次**」：同一路径不重复打扰，但模型换个目录继续错放时仍会收到提醒。同回合仍只提示一次（steering 后会再进一次 turn-stopping）。
+- 去重表上限 200 条，长会话不会无限增长。
+
+## 0.1.5（2026-12-13）
+
+- 建议落点改为动态：白名单 ∩ 实际存在 ∩ 候选表；不再硬编码 `projects/`、`corpus/`（手机工作区没有这两个目录）。
+- `DSH-Go/` 建议措辞改准：只提顶层 `.md/.png` 等文件，子目录需 `dshGoDirExceptions`（原文案"放进 DSH-Go/"对自己判违规的子目录也成立，会误导）。
+- `response` 日志补 `sid=`，可按会话/工作区归因。
+- 头部注释删掉"本回合已被别的钩子 steer 过的不提示"——该行为 0.1.2 就已解耦（与 handoff-nudge 各自独立判定），注释是旧承诺。
+- 新增 `factPaths[]`：`tools/layout-rules.json` 里声明的事实落点（交接提示插件认的目录）自动并入白名单，写一处两插件同源，不再出现「A 判已落盘、B 判违规」。
+- 补 `state.mjs init|append` 的落点解析（电脑端交接钩子推荐的命令）：按 `--slug` / `--dir` 推出 `analysis/<slug>/STATE.md`（只认 `--flag value`）。
 
 ## 0.1.2（2026-12-05）
 
